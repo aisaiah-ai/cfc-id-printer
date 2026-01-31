@@ -1,0 +1,4 @@
+first_name,last_name,member_id,photo_path,qr_data,middle_name,suffix
+Juan,Delacruz,IM-2019-271148,photos/juan.jpg,https://cfc.org/verify/IM-2019-271148,,Jr.
+Maria,Santos,IM-2020-312045,photos/maria.png,IM-2020-312045,,
+Pedro,Reyes,IM-2021-445001,photos/pedro.jpg,https://cfc.org/verify/IM-2021-445001,C.,

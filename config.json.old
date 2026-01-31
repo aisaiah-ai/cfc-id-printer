@@ -1,0 +1,46 @@
+{
+  "page_width": 612,
+  "page_height": 792,
+  "slots": [
+    {
+      "front_name_rect": [15, 15, 276, 128.4],
+      "back_photo_rect": [306, 12, 70, 90],
+      "back_qr_rect": [381, 12, 75, 75],
+      "back_name_pos": [306, 108],
+      "back_member_id_pos": [306, 122],
+      "back_signature_rect": [306, 140, 294, 12]
+    },
+    {
+      "front_name_rect": [15, 173.4, 276, 128.4],
+      "back_photo_rect": [306, 170.4, 70, 90],
+      "back_qr_rect": [381, 170.4, 75, 75],
+      "back_name_pos": [306, 266.4],
+      "back_member_id_pos": [306, 280.4],
+      "back_signature_rect": [306, 298.4, 294, 12]
+    },
+    {
+      "front_name_rect": [15, 331.8, 276, 128.4],
+      "back_photo_rect": [306, 328.8, 70, 90],
+      "back_qr_rect": [381, 328.8, 75, 75],
+      "back_name_pos": [306, 424.8],
+      "back_member_id_pos": [306, 438.8],
+      "back_signature_rect": [306, 456.8, 294, 12]
+    },
+    {
+      "front_name_rect": [15, 490.2, 276, 128.4],
+      "back_photo_rect": [306, 487.2, 70, 90],
+      "back_qr_rect": [381, 487.2, 75, 75],
+      "back_name_pos": [306, 583.2],
+      "back_member_id_pos": [306, 597.2],
+      "back_signature_rect": [306, 615.2, 294, 12]
+    },
+    {
+      "front_name_rect": [15, 648.6, 276, 128.4],
+      "back_photo_rect": [306, 645.6, 70, 90],
+      "back_qr_rect": [381, 645.6, 75, 75],
+      "back_name_pos": [306, 741.6],
+      "back_member_id_pos": [306, 755.6],
+      "back_signature_rect": [306, 773.6, 294, 12]
+    }
+  ]
+}
