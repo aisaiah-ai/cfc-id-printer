@@ -47,6 +47,20 @@ FRONT_NAME_BOX_GAP = 11 * 25  # 275 px between rows
 # For row i: y = 275 + i * (350 + 275) = 275 + i * 625
 ROW0_FRONT_NAME = (FRONT_NAME_BOX_X, FRONT_NAME_BOX_Y_ROW0, FRONT_NAME_BOX_W, FRONT_NAME_BOX_H)
 
+# FRONT – FIRSTNAME_BOX (175, 300)-(1100, 500); row i: y = 300 + i * 625
+FIRSTNAME_BOX_X = 175
+FIRSTNAME_BOX_Y_ROW0 = 300
+FIRSTNAME_BOX_W = 1100 - 175   # 925
+FIRSTNAME_BOX_H = 500 - 300    # 200
+FIRSTNAME_BOX_ROW_GAP = 625    # same slot spacing as front name
+
+# FRONT – LASTNAME_BOX (200, 525)-(1075, 600); row i: y = 525 + i * 625
+LASTNAME_BOX_X = 200
+LASTNAME_BOX_Y_ROW0 = 525
+LASTNAME_BOX_W = 1075 - 200    # 875
+LASTNAME_BOX_H = 600 - 525     # 75
+LASTNAME_BOX_ROW_GAP = 625
+
 # BACK – PHOTO BOX (saved coordinates)
 # R0: (1200, 75)-(1450, 325); R1+ top = prev bottom + 15*25
 BACK_PHOTO_BOX_X = 1200
@@ -163,6 +177,18 @@ def front_name_rect(row_index: int) -> Rect:
     return Rect(FRONT_NAME_BOX_X, y, FRONT_NAME_BOX_W, FRONT_NAME_BOX_H)
 
 
+def firstname_box_rect(row_index: int) -> Rect:
+    """FIRSTNAME_BOX for row: R0 (175,300)-(1100,500); row i: y = 300 + i * 625."""
+    y = FIRSTNAME_BOX_Y_ROW0 + row_index * FIRSTNAME_BOX_ROW_GAP
+    return Rect(FIRSTNAME_BOX_X, y, FIRSTNAME_BOX_W, FIRSTNAME_BOX_H)
+
+
+def lastname_box_rect(row_index: int) -> Rect:
+    """LASTNAME_BOX for row: R0 (200,525)-(1075,600); row i: y = 525 + i * 625."""
+    y = LASTNAME_BOX_Y_ROW0 + row_index * LASTNAME_BOX_ROW_GAP
+    return Rect(LASTNAME_BOX_X, y, LASTNAME_BOX_W, LASTNAME_BOX_H)
+
+
 def back_photo_rect(row_index: int) -> Rect:
     """BACK_PHOTO_BOX for row: R0 at (1200,75)-(1450,325); each row top = prev bottom + 15*25."""
     y = BACK_PHOTO_BOX_Y_ROW0 + row_index * (BACK_PHOTO_BOX_H + BACK_PHOTO_BOX_GAP)
@@ -211,14 +237,13 @@ def get_all_slots() -> List[SlotLayout]:
 def get_debug_boxes(row_index: int) -> List[tuple]:
     slot = get_slot_layout(row_index)
     return [
-        ("FRONT_HEADER", slot.front_header),
         ("FRONT_NAME_BOX", slot.front_name),
+        ("FIRSTNAME_BOX", firstname_box_rect(row_index)),
+        ("LASTNAME_BOX", lastname_box_rect(row_index)),
         ("BACK_PHOTO_BOX", slot.back_photo),
         ("BACK_QR_BOX", slot.back_qr),
         ("NAME_SIGNATURE_BOX", slot.name_signature),
         ("ID_SIGNATURE_BOX", slot.id_signature),
-        ("BACK_SIGNATURE_LINE", slot.back_signature),
-        ("BACK_CERTIFICATION_TEXT", slot.back_cert),
     ]
 
 

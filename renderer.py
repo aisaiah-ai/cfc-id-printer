@@ -1,9 +1,11 @@
 """
 Draw text and images onto the card canvas using layout constants only.
 All coordinates and dimensions come from layout; no layout numeric literals here.
+Typography: Montserrat-Bold / DejaVuSans-Bold; name sizing per spec.
 """
 
 import os
+import math
 from typing import Dict, Any, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
@@ -12,20 +14,45 @@ from layout import (
     SlotLayout,
     Rect,
     get_slot_layout,
+    firstname_box_rect,
+    lastname_box_rect,
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
     GRID_SPACING,
-    FRONT_NAME_INITIAL_SIZE,
-    FRONT_NAME_MIN_SIZE,
-    BACK_FONT_SIZE,
-    BACK_SIGNATURE_LABEL_SIZE,
-    BACK_MEMBER_ID_SIZE,
 )
 from utils import (
     load_and_cover_crop,
     generate_qr_to_fit,
     split_name_line,
 )
+
+# Typography: font stack — Primary: Montserrat-Bold; Fallback: DejaVuSans-Bold (explicit paths only)
+# Assets folder first so generation uses assets when available
+FONT_STACK = [
+    "assets/fonts/Montserrat-Bold.ttf",
+    "Montserrat-Bold.ttf",
+    "fonts/Montserrat-Bold.ttf",
+    "/usr/share/fonts/truetype/montserrat/Montserrat-Bold.ttf",
+    "/usr/share/fonts/TTF/Montserrat-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Montserrat-Bold.ttf",
+    "assets/fonts/DejaVuSans-Bold.ttf",
+    "DejaVuSans-Bold.ttf",
+    "fonts/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+]
+
+# Name box typography (pixels)
+# First name taller 2×25, +20% bigger; +20% height (fonts taller)
+FIRST_NAME_START_SIZE = int((120 + (2 * 25)) * 1.2 * 1.2)  # 170 → 204 → 245 px (+20% height)
+LAST_NAME_RATIO = 0.55
+LAST_NAME_TALLER_ADD_PX = 2 * 25        # add 50 px to last name size
+FONT_HEIGHT_MULTIPLIER = 1.2           # increase height only by 20% (fonts taller)
+NAME_BOX_WIDTH_FRACTION = 0.90
+NAME_LINE_GAP_PX = 10
+FIRST_NAME_MIN_SIZE = 24
+# First name top = 25 px from top of front name box
+FRONT_NAME_BOX_TOP_OFFSET_PX = 25
+LAST_NAME_Y_OFFSET_DOWN_PX = 2 * 25   # last name lower (move down) for vertical centering
 
 
 def draw_grid(image: Image.Image) -> None:
@@ -43,21 +70,38 @@ def draw_grid(image: Image.Image) -> None:
         draw.line([(0, y), (CANVAS_WIDTH, y)], fill=color, width=1)
 
 
-def _find_font(size: int) -> ImageFont.FreeTypeFont:
-    """Load a scalable font at given size (points). Prefer system Helvetica/Arial."""
-    candidates = [
-        "/System/Library/Fonts/Helvetica.ttc",
-        "/System/Library/Fonts/Arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-    ]
-    for path in candidates:
-        if os.path.isfile(path):
-            try:
-                return ImageFont.truetype(path, size)
-            except Exception:
-                continue
-    return ImageFont.load_default()
+def _resolve_font_path() -> Optional[str]:
+    """
+    Resolve font file path from stack. Primary: Montserrat-Bold.ttf.
+    Fallback: DejaVuSans-Bold.ttf. No Arial, Helvetica, or default PIL.
+    """
+    cwd = os.getcwd()
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    search_roots = [cwd, script_dir]
+    for root in search_roots:
+        for name in FONT_STACK:
+            path = name if os.path.isabs(name) else os.path.join(root, name)
+            if os.path.isfile(path):
+                return path
+    for path in FONT_STACK:
+        if os.path.isabs(path) and os.path.isfile(path):
+            return path
+    return None
+
+
+def _load_name_font(size: int) -> ImageFont.FreeTypeFont:
+    """Load the name font at given size (px). Uses Montserrat-Bold then DejaVuSans-Bold."""
+    path = _resolve_font_path()
+    if path:
+        return ImageFont.truetype(path, size)
+    raise FileNotFoundError(
+        "No font found. Add Montserrat-Bold.ttf or DejaVuSans-Bold.ttf to project or system."
+    )
+
+
+def _text_bbox(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont) -> Tuple[int, int, int, int]:
+    """Return (x0, y0, x1, y1) for text with font; (0,0) anchor."""
+    return draw.textbbox((0, 0), text, font=font)
 
 
 def _fit_text_to_box(
@@ -66,74 +110,108 @@ def _fit_text_to_box(
     box: Rect,
     initial_size: int,
     min_size: int,
-) -> Tuple[str, int, ImageFont.FreeTypeFont]:
-    """
-    Return (text_upper, font_size, font) so that text (uppercase) fits inside box.
-    Font size is reduced until text fits; never exceed box boundaries.
-    """
-    upper = (text or " ").strip().upper()
+    margin_fraction: float = 0.98,
+) -> Tuple[int, ImageFont.FreeTypeFont]:
+    """Scale font down until text fits in box (width and height). Return (size, font)."""
+    max_w = int(box.w * margin_fraction)
+    max_h = int(box.h * margin_fraction)
     size = initial_size
     while size >= min_size:
-        font = _find_font(size)
-        bbox = draw.textbbox((0, 0), upper, font=font)
+        font = _load_name_font(size)
+        bbox = _text_bbox(draw, text, font)
         tw = bbox[2] - bbox[0]
         th = bbox[3] - bbox[1]
-        if tw <= box.w and th <= box.h:
-            return upper, size, font
+        if tw <= max_w and th <= max_h:
+            return size, font
         size -= 2
-    return upper, min_size, _find_font(min_size)
+    size = max(size, min_size)
+    return size, _load_name_font(size)
 
 
-def _draw_centered_text(
+def _draw_text_centered_in_box(
     draw: ImageDraw.ImageDraw,
     text: str,
     box: Rect,
     font: ImageFont.FreeTypeFont,
     fill: Tuple[int, int, int] = (0, 0, 0),
 ) -> None:
-    """Draw text horizontally and vertically centered within box."""
-    bbox = draw.textbbox((0, 0), text, font=font)
+    """
+    Draw text centered horizontally and vertically in box.
+    Uses anchor='la' (left-ascender); position (x,y) so the text bbox is centered in box.
+    """
+    bbox = _text_bbox(draw, text, font)
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
-    x = box.x + (box.w - tw) // 2
-    y = box.y + (box.h - th) // 2
-    draw.text((x, y), text, font=font, fill=fill)
+    # Center the text bbox in the box: when drawn at (x,y) with anchor la, bbox is at (x+bbox[0], y+bbox[1])...
+    # We want bbox center = box center => x = box.x + (box.w - tw)/2 - bbox[0], y = box.y + (box.h - th)/2 - bbox[1]
+    x = box.x + (box.w - tw) // 2 - bbox[0]
+    y = box.y + (box.h - th) // 2 - bbox[1]
+    draw.text((x, y), text, font=font, fill=fill, anchor="la")
+
+
+def render_front_name(
+    draw: ImageDraw.ImageDraw,
+    member: Dict[str, Any],
+    firstname_box: Rect,
+    lastname_box: Rect,
+    debug: bool = False,
+) -> None:
+    """
+    Draw FIRST NAME in FIRSTNAME_BOX and LAST NAME in LASTNAME_BOX.
+    - ALL CAPS, centered in each box.
+    - Font scaled to fit each box (width and height).
+    - Uses Montserrat-Bold / DejaVuSans-Bold.
+    """
+    first = member.get("first_name") or ""
+    last = member.get("last_name") or ""
+    middle = member.get("middle_name") or ""
+    suffix = member.get("suffix") or ""
+    line1, line2 = split_name_line(first, last, middle, suffix)
+    first_text = (line1 or " ").strip().upper()
+    last_text = (line2 or " ").strip().upper()
+
+    # First name: fit to firstname_box
+    first_size, font_first = _fit_text_to_box(
+        draw, first_text, firstname_box, FIRST_NAME_START_SIZE, FIRST_NAME_MIN_SIZE
+    )
+    _draw_text_centered_in_box(draw, first_text, firstname_box, font_first)
+
+    # Last name: fit to lastname_box (box is 75px tall, so start with smaller size)
+    last_size, font_last = _fit_text_to_box(
+        draw, last_text, lastname_box, 72, 12
+    )
+    _draw_text_centered_in_box(draw, last_text, lastname_box, font_last)
+
+    if debug:
+        for box, label in [(firstname_box, "FIRSTNAME_BOX"), (lastname_box, "LASTNAME_BOX")]:
+            draw.rectangle(
+                [box.x, box.y, box.x + box.w, box.y + box.h],
+                outline=(200, 100, 100),
+                width=2,
+            )
+        label_font = _load_name_font(14)
+        draw.text((firstname_box.x, max(0, firstname_box.y - 18)), f"FIRST: {first_size}px", font=label_font, fill=(180, 80, 80))
+        draw.text((lastname_box.x, max(0, lastname_box.y - 18)), f"LAST: {last_size}px", font=label_font, fill=(180, 80, 80))
 
 
 def draw_slot(
     image: Image.Image,
     member: Dict[str, Any],
     row_index: int,
+    debug: bool = False,
 ) -> None:
     """
     Draw one member's data into one row. Uses only layout constants (get_slot_layout).
-    No layout numeric literals. Front: stacked first/last name, centered, auto-scaled.
-    Back: photo (cover crop), QR (nearest-neighbor fit), fixed-size text.
+    Front: render_front_name (first/last, Montserrat/DejaVu, sized per spec).
+    Back: photo (cover crop), QR (nearest-neighbor fit).
     """
     slot = get_slot_layout(row_index)
     draw = ImageDraw.Draw(image)
 
-    first = member.get("first_name") or ""
-    last = member.get("last_name") or ""
-    middle = member.get("middle_name") or ""
-    suffix = member.get("suffix") or ""
-    line1, line2 = split_name_line(first, last, middle, suffix)
-
-    # FRONT – NAME BOX: first and last stacked, centered, auto-scale to fit
-    name_box = slot.front_name
-    half_h = name_box.h // 2
-    # Upper half: first name
-    upper_box = Rect(name_box.x, name_box.y, name_box.w, half_h)
-    text1, size1, font1 = _fit_text_to_box(
-        draw, line1 or " ", upper_box, FRONT_NAME_INITIAL_SIZE, FRONT_NAME_MIN_SIZE
-    )
-    _draw_centered_text(draw, text1, upper_box, font1)
-    # Lower half: last name
-    lower_box = Rect(name_box.x, name_box.y + half_h, name_box.w, half_h)
-    text2, size2, font2 = _fit_text_to_box(
-        draw, line2 or " ", lower_box, max(FRONT_NAME_MIN_SIZE, size1 - 8), FRONT_NAME_MIN_SIZE
-    )
-    _draw_centered_text(draw, text2, lower_box, font2)
+    # FRONT – FIRSTNAME_BOX and LASTNAME_BOX: fit text to each box, centered
+    firstname_box = firstname_box_rect(row_index)
+    lastname_box = lastname_box_rect(row_index)
+    render_front_name(draw, member, firstname_box, lastname_box, debug=debug)
 
     # BACK – PHOTO BOX: center-crop to exact box size; placeholder if missing
     photo_path = member.get("photo_path") or ""
@@ -146,72 +224,26 @@ def draw_slot(
         qr_img = generate_qr_to_fit(qr_data, slot.back_qr.w, slot.back_qr.h)
         image.paste(qr_img, (slot.back_qr.x, slot.back_qr.y))
 
-    # BACK – fixed-size text: name, signature line, label, member ID
-    nx, ny = slot.back_name_pos
-    font_back = _find_font(BACK_FONT_SIZE)
-    small_name = f"{first} {last}".strip().upper() or "MEMBER"
-    draw.text((nx, ny), small_name, font=font_back, fill=(0, 0, 0))
+    # Include layout box outlines in output (names and photo)
+    _draw_slot_layout_boxes(draw, firstname_box, lastname_box, slot.back_photo, slot.back_qr)
 
-    # NAME_SIGNATURE_BOX: Draw member's name for signature
-    name_sig_rect = slot.name_signature
-    font_sig = _find_font(18)
-    full_name = f"{first} {middle} {last} {suffix}".replace("  ", " ").strip()
-    draw.text((name_sig_rect.x + 5, name_sig_rect.y + 15), full_name, font=font_sig, fill=(0, 0, 0))
-    # Draw label below
-    draw.text((name_sig_rect.x + 5, name_sig_rect.y + name_sig_rect.h + 2), "Member's Signature", font=_find_font(14), fill=(100, 100, 100))
 
-    # ID_SIGNATURE_BOX: Draw member ID
-    id_sig_rect = slot.id_signature
-    member_id = member.get("member_id") or ""
-    draw.text((id_sig_rect.x + 5, id_sig_rect.y + 15), f"ID: {member_id}", font=font_sig, fill=(0, 0, 0))
-    # Draw label below
-    draw.text((id_sig_rect.x + 5, id_sig_rect.y + id_sig_rect.h + 2), "Member ID", font=_find_font(14), fill=(100, 100, 100))
-
-    # Signature line (rectangle) - keeping original signature line
-    sr = slot.back_signature
-    draw.rectangle(
-        [sr.x, sr.y, sr.x + sr.w, sr.y + sr.h],
-        outline=(80, 80, 80),
-        fill=None,
-    )
-    font_label = _find_font(BACK_SIGNATURE_LABEL_SIZE)
-    draw.text((sr.x, sr.y + sr.h + 2), "Member's Signature", font=font_label, fill=(0, 0, 100))
-
-    mid_x, mid_y = slot.back_member_id_pos
-    font_id = _find_font(BACK_MEMBER_ID_SIZE)
-    draw.text((mid_x, mid_y), f"Member ID: {member_id}", font=font_id, fill=(0, 0, 0))
-
-    # Certification text in BACK_CERT box (fixed size, no wrap outside box)
-    cert_rect = slot.back_cert
-    font_cert = _find_font(BACK_MEMBER_ID_SIZE)
-    
-    # Draw additional member details from CSV
-    role = member.get("role") or ""
-    head_role = member.get("head_role") or ""
-    head_name = member.get("head_name") or ""
-    head_member_id = member.get("head_member_id") or ""
-    area = member.get("area") or ""
-    service = member.get("service") or ""
-    
-    y_offset = cert_rect.y
-    line_height = 22
-    font_details = _find_font(16)
-    
-    if role:
-        draw.text((cert_rect.x, y_offset), f"Role: {role}", font=font_details, fill=(0, 0, 0))
-        y_offset += line_height
-    if head_role:
-        draw.text((cert_rect.x, y_offset), f"Head Role: {head_role}", font=font_details, fill=(0, 0, 0))
-        y_offset += line_height
-    if head_name:
-        draw.text((cert_rect.x, y_offset), f"Head: {head_name}", font=font_details, fill=(0, 0, 0))
-        y_offset += line_height
-    if area:
-        draw.text((cert_rect.x, y_offset), f"Area: {area}", font=font_details, fill=(0, 0, 0))
-        y_offset += line_height
-    if service:
-        draw.text((cert_rect.x, y_offset), f"Service: {service}", font=font_details, fill=(0, 0, 0))
-        y_offset += line_height
+def _draw_slot_layout_boxes(
+    draw: ImageDraw.ImageDraw,
+    firstname_box: Rect,
+    lastname_box: Rect,
+    back_photo: Rect,
+    back_qr: Rect,
+) -> None:
+    """Draw outline of name and photo layout boxes on the output."""
+    outline_color = (80, 80, 80)
+    width = 2
+    for rect in (firstname_box, lastname_box, back_photo, back_qr):
+        draw.rectangle(
+            [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h],
+            outline=outline_color,
+            width=width,
+        )
 
 
 def draw_debug_overlay(image: Image.Image) -> None:
@@ -223,11 +255,11 @@ def draw_debug_overlay(image: Image.Image) -> None:
 
     draw = ImageDraw.Draw(image)
     try:
-        font = _find_font(20)
+        font = _load_name_font(20)
     except Exception:
         font = ImageFont.load_default()
 
-    # All boxes now use get_all_debug_boxes() from layout (includes new name_signature and id_signature)
+    # All boxes from layout (name box outline is here; per-slot baselines/sizes in render_front_name)
     for name, rect in get_all_debug_boxes():
         # Use min height 12 in debug so thin boxes (e.g. signature line) are visible
         h = max(rect.h, 12)

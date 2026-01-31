@@ -73,12 +73,25 @@ def load_template_image(template_path: str) -> Image.Image:
     return Image.new("RGB", (CANVAS_WIDTH, CANVAS_HEIGHT), (255, 255, 255))
 
 
+def scale_to_height(image: Image.Image, target_height: int) -> Image.Image:
+    """Scale image so height = target_height; width scales proportionally (maintain aspect ratio)."""
+    w, h = image.size
+    if h == 0:
+        return image
+    scale = target_height / h
+    new_w = int(round(w * scale))
+    new_h = target_height
+    return image.resize((new_w, new_h), Image.Resampling.LANCZOS)
+
+
 def build_output_pages(
     template_path: str,
     members: List[Dict[str, Any]],
     out_dir: str,
+    debug: bool = False,
+    output_height: Optional[int] = None,
 ) -> None:
-    """Build one PNG per page. Each page is CANVAS_WIDTH x CANVAS_HEIGHT pixels."""
+    """Build one PNG per page. Full size CANVAS_WIDTH x CANVAS_HEIGHT; if output_height set, scale to that height (width proportional)."""
     template = load_template_image(template_path)
     total_pages = (len(members) + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE
     os.makedirs(out_dir, exist_ok=True)
@@ -91,7 +104,9 @@ def build_output_pages(
             member_idx = page_idx * ROWS_PER_PAGE + row_index
             if member_idx >= len(members):
                 break
-            draw_slot(page_img, members[member_idx], row_index)
+            draw_slot(page_img, members[member_idx], row_index, debug=debug)
+        if output_height is not None:
+            page_img = scale_to_height(page_img, output_height)
         png_path = os.path.join(out_dir, "page_%03d.png" % (page_idx + 1))
         page_img.save(png_path)
     log.info("Saved %d page(s) to %s", total_pages, out_dir)
@@ -158,6 +173,13 @@ def main() -> None:
         action="store_true",
         help="Draw all layout boxes and labels; export debug_layout.png",
     )
+    parser.add_argument(
+        "--output-height",
+        type=int,
+        default=None,
+        metavar="PIXELS",
+        help="Scale output to this height (width proportional); maintains aspect ratio",
+    )
     args = parser.parse_args()
 
     # Template: we use the PNG (same base as --template)
@@ -175,10 +197,9 @@ def main() -> None:
         run_debug(args.template, args.outdir)
 
     if args.format in ("png", "both"):
-        build_output_pages(args.template, members, args.outdir)
+        build_output_pages(args.template, members, args.outdir, debug=args.debug, output_height=args.output_height)
 
     if args.format in ("pdf", "both"):
-        # PDF: one page per output image, page size = canvas size (1:1 pixels, no conversion)
         try:
             import fitz
         except ImportError:
@@ -194,10 +215,13 @@ def main() -> None:
                 member_idx = page_idx * ROWS_PER_PAGE + row_index
                 if member_idx >= len(members):
                     break
-                draw_slot(page_img, members[member_idx], row_index)
+                draw_slot(page_img, members[member_idx], row_index, debug=args.debug)
+            if args.output_height is not None:
+                page_img = scale_to_height(page_img, args.output_height)
+            w, h = page_img.size
             img_bytes = pil_to_bytes_rgb(page_img, "PNG")
-            new_page = out_doc.new_page(width=CANVAS_WIDTH, height=CANVAS_HEIGHT)
-            new_page.insert_image(fitz.Rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT), stream=img_bytes)
+            new_page = out_doc.new_page(width=w, height=h)
+            new_page.insert_image(fitz.Rect(0, 0, w, h), stream=img_bytes)
         pdf_path = os.path.join(args.outdir, "ids.pdf")
         out_doc.save(pdf_path, garbage=4, deflate=True)
         out_doc.close()
