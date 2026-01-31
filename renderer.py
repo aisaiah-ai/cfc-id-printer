@@ -167,12 +167,24 @@ def render_front_name(
     middle = member.get("middle_name") or ""
     suffix = member.get("suffix") or ""
     line1, line2 = split_name_line(first, last, middle, suffix)
-    first_text = (line1 or " ").strip().upper()
+    # First name box: use preferred name if set (try common column names including "Preffered Name"), else line1
+    preferred = (
+        member.get("preferred_name")
+        or member.get("Preferred Name")
+        or member.get("Preffered Name")
+        or member.get("preferred name")
+        or ""
+    )
+    first_text = (preferred.strip() or line1 or " ").strip().upper()
     last_text = (line2 or " ").strip().upper()
 
-    # First name: fit to firstname_box
+    # First name: cap max size to the size that fits "KRISTINA" (same as Michael/Kristina) so short names like HOPE don't get bigger
+    FIRSTNAME_REFERENCE = "KRISTINA"
+    ref_size, _ = _fit_text_to_box(
+        draw, FIRSTNAME_REFERENCE, firstname_box, FIRST_NAME_START_SIZE, FIRST_NAME_MIN_SIZE
+    )
     first_size, font_first = _fit_text_to_box(
-        draw, first_text, firstname_box, FIRST_NAME_START_SIZE, FIRST_NAME_MIN_SIZE
+        draw, first_text, firstname_box, ref_size, FIRST_NAME_MIN_SIZE
     )
     _draw_text_centered_in_box(draw, first_text, firstname_box, font_first)
 
@@ -199,11 +211,13 @@ def draw_slot(
     member: Dict[str, Any],
     row_index: int,
     debug: bool = False,
+    draw_boxes: bool = True,
 ) -> None:
     """
     Draw one member's data into one row. Uses only layout constants (get_slot_layout).
     Front: render_front_name (first/last, Montserrat/DejaVu, sized per spec).
     Back: photo (cover crop), QR (nearest-neighbor fit).
+    When draw_boxes=True, draw layout box outlines; when False, omit them.
     """
     slot = get_slot_layout(row_index)
     draw = ImageDraw.Draw(image)
@@ -224,8 +238,30 @@ def draw_slot(
         qr_img = generate_qr_to_fit(qr_data, slot.back_qr.w, slot.back_qr.h)
         image.paste(qr_img, (slot.back_qr.x, slot.back_qr.y))
 
-    # Include layout box outlines in output (names and photo)
-    _draw_slot_layout_boxes(draw, firstname_box, lastname_box, slot.back_photo, slot.back_qr)
+    # BACK – NAME_SIGNATURE_BOX: first_name middle_name last_name (fit to box, centered)
+    full_name = " ".join(
+        (member.get("first_name") or "", member.get("middle_name") or "",
+         member.get("last_name") or "")
+    ).replace("  ", " ").strip() or " "
+    _, font_sig_name = _fit_text_to_box(
+        draw, full_name, slot.name_signature, int(22 * 1.2 * 1.5), 10, margin_fraction=0.95
+    )
+    _draw_text_centered_in_box(draw, full_name, slot.name_signature, font_sig_name)
+
+    # BACK – ID_SIGNATURE_BOX: "Member ID: " + member_id (fit to box, centered)
+    member_id = (member.get("member_id") or "").strip()
+    id_sig_text = "Member ID: " + member_id if member_id else " "
+    _, font_sig_id = _fit_text_to_box(
+        draw, id_sig_text, slot.id_signature, int(22 * 1.2 * 1.5), 10, margin_fraction=0.95
+    )
+    _draw_text_centered_in_box(draw, id_sig_text, slot.id_signature, font_sig_id)
+
+    # Include layout box outlines in output when draw_boxes=True
+    if draw_boxes:
+        _draw_slot_layout_boxes(
+            draw, firstname_box, lastname_box, slot.back_photo, slot.back_qr,
+            slot.name_signature, slot.id_signature,
+        )
 
 
 def _draw_slot_layout_boxes(
@@ -234,11 +270,18 @@ def _draw_slot_layout_boxes(
     lastname_box: Rect,
     back_photo: Rect,
     back_qr: Rect,
+    name_signature: Optional[Rect] = None,
+    id_signature: Optional[Rect] = None,
 ) -> None:
-    """Draw outline of name and photo layout boxes on the output."""
+    """Draw outline of layout boxes on the output."""
     outline_color = (80, 80, 80)
     width = 2
-    for rect in (firstname_box, lastname_box, back_photo, back_qr):
+    rects = [firstname_box, lastname_box, back_photo, back_qr]
+    if name_signature is not None:
+        rects.append(name_signature)
+    if id_signature is not None:
+        rects.append(id_signature)
+    for rect in rects:
         draw.rectangle(
             [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h],
             outline=outline_color,

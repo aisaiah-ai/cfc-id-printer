@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 # Required CSV columns
 REQUIRED_COLS = ["first_name", "last_name", "member_id", "photo_path", "qr_data"]
-OPTIONAL_COLS = ["middle_name", "suffix", "role", "head_role", "head_name", "head_member_id", "area", "service"]
+OPTIONAL_COLS = ["middle_name", "suffix", "preferred_name", "role", "head_role", "head_name", "head_member_id", "area", "service"]
 
 
 def load_members(csv_path: str, assets_dir: Optional[str] = None) -> List[Dict[str, Any]]:
@@ -90,26 +90,30 @@ def build_output_pages(
     out_dir: str,
     debug: bool = False,
     output_height: Optional[int] = None,
+    draw_grid_lines: bool = True,
+    draw_boxes: bool = True,
+    output_prefix: str = "page",
 ) -> None:
-    """Build one PNG per page. Full size CANVAS_WIDTH x CANVAS_HEIGHT; if output_height set, scale to that height (width proportional)."""
+    """Build one PNG per page. draw_grid_lines: draw 25px grid; draw_boxes: draw layout box outlines; output_prefix: e.g. 'page' -> page_001.png, 'id_final' -> id_final_001.png."""
     template = load_template_image(template_path)
     total_pages = (len(members) + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE
     os.makedirs(out_dir, exist_ok=True)
 
     for page_idx in range(total_pages):
-        log.info("Generating page %d/%d…", page_idx + 1, total_pages)
+        log.info("Generating %s %d/%d…", output_prefix, page_idx + 1, total_pages)
         page_img = template.copy()
-        draw_grid(page_img)
+        if draw_grid_lines:
+            draw_grid(page_img)
         for row_index in range(ROWS_PER_PAGE):
             member_idx = page_idx * ROWS_PER_PAGE + row_index
             if member_idx >= len(members):
                 break
-            draw_slot(page_img, members[member_idx], row_index, debug=debug)
+            draw_slot(page_img, members[member_idx], row_index, debug=debug, draw_boxes=draw_boxes)
         if output_height is not None:
             page_img = scale_to_height(page_img, output_height)
-        png_path = os.path.join(out_dir, "page_%03d.png" % (page_idx + 1))
+        png_path = os.path.join(out_dir, "%s_%03d.png" % (output_prefix, page_idx + 1))
         page_img.save(png_path)
-    log.info("Saved %d page(s) to %s", total_pages, out_dir)
+    log.info("Saved %d page(s) to %s (%s_*.png)", total_pages, out_dir, output_prefix)
 
 
 def load_debug_base_image(template_path: str) -> Image.Image:
@@ -157,7 +161,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Batch-generate CFC ID cards from template PNG and members CSV (pixel layout, no unit conversion).",
     )
-    parser.add_argument("--input", "-i", default="assets/csv/members.csv", help="Path to members CSV")
+    parser.add_argument("--input", "-i", default="assets/csv/members_with_details.csv", help="Path to members CSV")
     parser.add_argument("--assets-dir", "-a", default="assets", help="Base directory for resolving photo_path")
     parser.add_argument("--template", "-t", default="Template.pdf", help="Path to template (PNG with same base name is used)")
     parser.add_argument("--outdir", "-o", default="output", help="Output directory")
@@ -197,7 +201,18 @@ def main() -> None:
         run_debug(args.template, args.outdir)
 
     if args.format in ("png", "both"):
-        build_output_pages(args.template, members, args.outdir, debug=args.debug, output_height=args.output_height)
+        # With grid and box outlines (page_001.png, ...)
+        build_output_pages(
+            args.template, members, args.outdir,
+            debug=args.debug, output_height=args.output_height,
+            draw_grid_lines=True, draw_boxes=True, output_prefix="page",
+        )
+        # Clean version: id_final_001.png, ... (no grid, no boxes)
+        build_output_pages(
+            args.template, members, args.outdir,
+            debug=False, output_height=args.output_height,
+            draw_grid_lines=False, draw_boxes=False, output_prefix="id_final",
+        )
 
     if args.format in ("pdf", "both"):
         try:
@@ -207,6 +222,8 @@ def main() -> None:
             sys.exit(1)
         template = load_template_image(args.template)
         total_pages = (len(members) + ROWS_PER_PAGE - 1) // ROWS_PER_PAGE
+
+        # ids.pdf: with grid and box outlines
         out_doc = fitz.open()
         for page_idx in range(total_pages):
             page_img = template.copy()
@@ -215,7 +232,7 @@ def main() -> None:
                 member_idx = page_idx * ROWS_PER_PAGE + row_index
                 if member_idx >= len(members):
                     break
-                draw_slot(page_img, members[member_idx], row_index, debug=args.debug)
+                draw_slot(page_img, members[member_idx], row_index, debug=args.debug, draw_boxes=True)
             if args.output_height is not None:
                 page_img = scale_to_height(page_img, args.output_height)
             w, h = page_img.size
@@ -226,6 +243,26 @@ def main() -> None:
         out_doc.save(pdf_path, garbage=4, deflate=True)
         out_doc.close()
         log.info("Saved %s", pdf_path)
+
+        # id_final.pdf: no grid, no boxes
+        out_doc_final = fitz.open()
+        for page_idx in range(total_pages):
+            page_img = template.copy()
+            for row_index in range(ROWS_PER_PAGE):
+                member_idx = page_idx * ROWS_PER_PAGE + row_index
+                if member_idx >= len(members):
+                    break
+                draw_slot(page_img, members[member_idx], row_index, debug=False, draw_boxes=False)
+            if args.output_height is not None:
+                page_img = scale_to_height(page_img, args.output_height)
+            w, h = page_img.size
+            img_bytes = pil_to_bytes_rgb(page_img, "PNG")
+            new_page = out_doc_final.new_page(width=w, height=h)
+            new_page.insert_image(fitz.Rect(0, 0, w, h), stream=img_bytes)
+        pdf_final_path = os.path.join(args.outdir, "id_final.pdf")
+        out_doc_final.save(pdf_final_path, garbage=4, deflate=True)
+        out_doc_final.close()
+        log.info("Saved %s", pdf_final_path)
 
 
 if __name__ == "__main__":
