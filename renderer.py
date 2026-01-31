@@ -188,47 +188,13 @@ def draw_debug_overlay(image: Image.Image) -> None:
     except Exception:
         font = ImageFont.load_default()
 
-    # Green boxes showing saved FRONT_NAME_BOX coordinates with labels
-    from layout import ROWS_PER_PAGE, FRONT_NAME_BOX_X, FRONT_NAME_BOX_W, FRONT_NAME_BOX_H, FRONT_NAME_BOX_Y_ROW0, FRONT_NAME_BOX_GAP
-    x1, x2 = FRONT_NAME_BOX_X, FRONT_NAME_BOX_X + FRONT_NAME_BOX_W
-    y_top = FRONT_NAME_BOX_Y_ROW0
-    for row_index in range(ROWS_PER_PAGE):
-        y_bot = y_top + FRONT_NAME_BOX_H
+    # All boxes now use get_all_debug_boxes() from layout (includes new name_signature and id_signature)
+    for name, rect in get_all_debug_boxes():
+        # Use min height 12 in debug so thin boxes (e.g. signature line) are visible
+        h = max(rect.h, 12)
         draw.rectangle(
-            [x1, y_top, x2, y_bot],
-            outline=(0, 200, 0),
-            width=4,
+            [rect.x, rect.y, rect.x + rect.w, rect.y + h],
+            outline=(255, 0, 0),
+            width=3,
         )
-        draw.text((x1, max(0, y_top - 22)), f"FRONT_NAME_BOX_R{row_index} ({x1},{y_top})-({x2},{y_bot})", font=font, fill=(0, 200, 0))
-        y_top = y_bot + FRONT_NAME_BOX_GAP
-
-    # Blue boxes showing BACK_PHOTO_BOX: R0 (1200,75)-(1450,325); next top = prev bottom + 15*25
-    x1_p, y1_p, x2_p, y2_p = 1200, 75, 1450, 325
-    gap_p = 15 * 25  # 375
-    w_p, h_p = x2_p - x1_p, y2_p - y1_p
-    y_top_p = y1_p
-    for row_index in range(ROWS_PER_PAGE):
-        y_bot_p = y_top_p + h_p
-        draw.rectangle(
-            [x1_p, y_top_p, x2_p, y_bot_p],
-            outline=(0, 0, 255),
-            width=4,
-        )
-        draw.text((x1_p, max(0, y_top_p - 22)), f"BACK_PHOTO_BOX_R{row_index} ({x1_p},{y_top_p})-({x2_p},{y_bot_p})", font=font, fill=(0, 0, 255))
-        y_top_p = y_bot_p + gap_p
-
-    # Cyan boxes showing BACK_QR_BOX: R0 starts 1*25 below photo; same 250x250 size; next top = prev bottom + 15*25
-    x1_q, w_q, h_q = 1200, 250, 250
-    x2_q = x1_q + w_q
-    y1_q = 325 + 1 * 25  # photo bottom + 25
-    gap_q = 15 * 25  # 375
-    y_top_q = y1_q
-    for row_index in range(ROWS_PER_PAGE):
-        y_bot_q = y_top_q + h_q
-        draw.rectangle(
-            [x1_q, y_top_q, x2_q, y_bot_q],
-            outline=(0, 255, 255),
-            width=4,
-        )
-        draw.text((x1_q, max(0, y_top_q - 22)), f"BACK_QR_BOX_R{row_index} ({x1_q},{y_top_q})-({x2_q},{y_bot_q})", font=font, fill=(0, 255, 255))
-        y_top_q = y_bot_q + gap_q
+        draw.text((rect.x, max(0, rect.y - 22)), name, font=font, fill=(255, 0, 0))

@@ -67,6 +67,26 @@ BACK_QR_BOX_GAP = 15 * 25  # 375 px between rows
 # For row i: y = 350 + i * (250 + 375) = 350 + i * 625
 ROW0_BACK_QR = (BACK_QR_BOX_X, BACK_QR_BOX_Y_ROW0, BACK_QR_BOX_W, BACK_QR_BOX_H)
 
+# BACK – NAME_SIGNATURE_BOX (saved coordinates)
+# R0: (1550, 75)-(2075, 125); R1+ top = prev bottom + 23*25
+NAME_SIGNATURE_BOX_X = 1550
+NAME_SIGNATURE_BOX_W = 525
+NAME_SIGNATURE_BOX_H = 50
+NAME_SIGNATURE_BOX_Y_ROW0 = 75
+NAME_SIGNATURE_BOX_GAP = 23 * 25  # 575 px between rows
+# For row i: y = 75 + i * (50 + 575) = 75 + i * 625
+ROW0_NAME_SIGNATURE = (NAME_SIGNATURE_BOX_X, NAME_SIGNATURE_BOX_Y_ROW0, NAME_SIGNATURE_BOX_W, NAME_SIGNATURE_BOX_H)
+
+# BACK – ID_SIGNATURE_BOX (saved coordinates)
+# R0: (1550, 275)-(2075, 325); R1+ top = prev bottom + 23*25
+ID_SIGNATURE_BOX_X = 1550
+ID_SIGNATURE_BOX_W = 525
+ID_SIGNATURE_BOX_H = 50
+ID_SIGNATURE_BOX_Y_ROW0 = 275
+ID_SIGNATURE_BOX_GAP = 23 * 25  # 575 px between rows
+# For row i: y = 275 + i * (50 + 575) = 275 + i * 625
+ROW0_ID_SIGNATURE = (ID_SIGNATURE_BOX_X, ID_SIGNATURE_BOX_Y_ROW0, ID_SIGNATURE_BOX_W, ID_SIGNATURE_BOX_H)
+
 # BACK – SIGNATURE LINE — red was way above blue → move down
 ROW0_BACK_SIGNATURE = (1750, 340, 750, 2)
 
@@ -123,6 +143,8 @@ class SlotLayout:
     front_name: Rect
     back_photo: Rect
     back_qr: Rect
+    name_signature: Rect
+    id_signature: Rect
     back_signature: Rect
     back_cert: Rect
     back_name_pos: tuple
@@ -153,6 +175,18 @@ def back_qr_rect(row_index: int) -> Rect:
     return Rect(BACK_QR_BOX_X, y, BACK_QR_BOX_W, BACK_QR_BOX_H)
 
 
+def name_signature_rect(row_index: int) -> Rect:
+    """NAME_SIGNATURE_BOX for row: R0 at (1550,75)-(2075,125); each row top = prev bottom + 23*25."""
+    y = NAME_SIGNATURE_BOX_Y_ROW0 + row_index * (NAME_SIGNATURE_BOX_H + NAME_SIGNATURE_BOX_GAP)
+    return Rect(NAME_SIGNATURE_BOX_X, y, NAME_SIGNATURE_BOX_W, NAME_SIGNATURE_BOX_H)
+
+
+def id_signature_rect(row_index: int) -> Rect:
+    """ID_SIGNATURE_BOX for row: R0 at (1550,275)-(2075,325); each row top = prev bottom + 23*25."""
+    y = ID_SIGNATURE_BOX_Y_ROW0 + row_index * (ID_SIGNATURE_BOX_H + ID_SIGNATURE_BOX_GAP)
+    return Rect(ID_SIGNATURE_BOX_X, y, ID_SIGNATURE_BOX_W, ID_SIGNATURE_BOX_H)
+
+
 def get_slot_layout(row_index: int) -> SlotLayout:
     rt = row_top(row_index)
     return SlotLayout(
@@ -161,6 +195,8 @@ def get_slot_layout(row_index: int) -> SlotLayout:
         front_name=front_name_rect(row_index),
         back_photo=back_photo_rect(row_index),
         back_qr=back_qr_rect(row_index),
+        name_signature=name_signature_rect(row_index),
+        id_signature=id_signature_rect(row_index),
         back_signature=_row0_rect(ROW0_BACK_SIGNATURE, row_index),
         back_cert=_row0_rect(ROW0_BACK_CERT, row_index),
         back_name_pos=(ROW0_BACK_NAME_POS[0], ROW0_BACK_NAME_POS[1] + rt),
@@ -179,6 +215,8 @@ def get_debug_boxes(row_index: int) -> List[tuple]:
         ("FRONT_NAME_BOX", slot.front_name),
         ("BACK_PHOTO_BOX", slot.back_photo),
         ("BACK_QR_BOX", slot.back_qr),
+        ("NAME_SIGNATURE_BOX", slot.name_signature),
+        ("ID_SIGNATURE_BOX", slot.id_signature),
         ("BACK_SIGNATURE_LINE", slot.back_signature),
         ("BACK_CERTIFICATION_TEXT", slot.back_cert),
     ]
