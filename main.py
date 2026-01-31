@@ -28,7 +28,7 @@ log = logging.getLogger(__name__)
 
 # Required CSV columns
 REQUIRED_COLS = ["first_name", "last_name", "member_id", "photo_path", "qr_data"]
-OPTIONAL_COLS = ["middle_name", "suffix"]
+OPTIONAL_COLS = ["middle_name", "suffix", "role", "head_role", "head_name", "head_member_id", "area", "service"]
 
 
 def load_members(csv_path: str, assets_dir: Optional[str] = None) -> List[Dict[str, Any]]:

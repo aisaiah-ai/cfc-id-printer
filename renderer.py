@@ -152,7 +152,22 @@ def draw_slot(
     small_name = f"{first} {last}".strip().upper() or "MEMBER"
     draw.text((nx, ny), small_name, font=font_back, fill=(0, 0, 0))
 
-    # Signature line (rectangle)
+    # NAME_SIGNATURE_BOX: Draw member's name for signature
+    name_sig_rect = slot.name_signature
+    font_sig = _find_font(18)
+    full_name = f"{first} {middle} {last} {suffix}".replace("  ", " ").strip()
+    draw.text((name_sig_rect.x + 5, name_sig_rect.y + 15), full_name, font=font_sig, fill=(0, 0, 0))
+    # Draw label below
+    draw.text((name_sig_rect.x + 5, name_sig_rect.y + name_sig_rect.h + 2), "Member's Signature", font=_find_font(14), fill=(100, 100, 100))
+
+    # ID_SIGNATURE_BOX: Draw member ID
+    id_sig_rect = slot.id_signature
+    member_id = member.get("member_id") or ""
+    draw.text((id_sig_rect.x + 5, id_sig_rect.y + 15), f"ID: {member_id}", font=font_sig, fill=(0, 0, 0))
+    # Draw label below
+    draw.text((id_sig_rect.x + 5, id_sig_rect.y + id_sig_rect.h + 2), "Member ID", font=_find_font(14), fill=(100, 100, 100))
+
+    # Signature line (rectangle) - keeping original signature line
     sr = slot.back_signature
     draw.rectangle(
         [sr.x, sr.y, sr.x + sr.w, sr.y + sr.h],
@@ -164,15 +179,39 @@ def draw_slot(
 
     mid_x, mid_y = slot.back_member_id_pos
     font_id = _find_font(BACK_MEMBER_ID_SIZE)
-    member_id = member.get("member_id") or ""
     draw.text((mid_x, mid_y), f"Member ID: {member_id}", font=font_id, fill=(0, 0, 0))
 
     # Certification text in BACK_CERT box (fixed size, no wrap outside box)
     cert_rect = slot.back_cert
     font_cert = _find_font(BACK_MEMBER_ID_SIZE)
-    cert_text = "I certify that this is a valid CFC member."
-    # Draw single line; if we need multi-line we'd clip to box
-    draw.text((cert_rect.x, cert_rect.y), cert_text, font=font_cert, fill=(0, 0, 0))
+    
+    # Draw additional member details from CSV
+    role = member.get("role") or ""
+    head_role = member.get("head_role") or ""
+    head_name = member.get("head_name") or ""
+    head_member_id = member.get("head_member_id") or ""
+    area = member.get("area") or ""
+    service = member.get("service") or ""
+    
+    y_offset = cert_rect.y
+    line_height = 22
+    font_details = _find_font(16)
+    
+    if role:
+        draw.text((cert_rect.x, y_offset), f"Role: {role}", font=font_details, fill=(0, 0, 0))
+        y_offset += line_height
+    if head_role:
+        draw.text((cert_rect.x, y_offset), f"Head Role: {head_role}", font=font_details, fill=(0, 0, 0))
+        y_offset += line_height
+    if head_name:
+        draw.text((cert_rect.x, y_offset), f"Head: {head_name}", font=font_details, fill=(0, 0, 0))
+        y_offset += line_height
+    if area:
+        draw.text((cert_rect.x, y_offset), f"Area: {area}", font=font_details, fill=(0, 0, 0))
+        y_offset += line_height
+    if service:
+        draw.text((cert_rect.x, y_offset), f"Service: {service}", font=font_details, fill=(0, 0, 0))
+        y_offset += line_height
 
 
 def draw_debug_overlay(image: Image.Image) -> None:
